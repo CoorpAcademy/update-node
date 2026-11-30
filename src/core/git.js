@@ -147,9 +147,14 @@ const pushFiles = (
         }
       }
       if (forceFlag === '--force') {
-        await executeScript([
-          `git push gh ${branch}:refs/heads/${branch} --force${tags ? ' && git push gh --tags' : ''}`
-        ]);
+        try {
+          await executeScript([
+            `git push gh ${branch}:refs/heads/${branch} --force${tags ? ' && git push gh --tags' : ''}`
+          ]);
+        } catch (error) {
+          error.exitCode = 12;
+          throw error;
+        }
         return;
       }
       const destination = pushDestination();

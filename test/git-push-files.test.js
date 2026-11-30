@@ -9,9 +9,9 @@ const git = (cwd, ...args) => execa('git', args, {cwd});
 const push = (client, branch, forceFlag = '--force-with-lease') =>
   execa(process.execPath, [
     '-e',
-    `require(${JSON.stringify(gitModule)}).pushFiles(${JSON.stringify(branch)}, 'unused', 'org/repo', {forceFlag: ${JSON.stringify(forceFlag)}, tags: ${JSON.stringify(forceFlag === '--force')}}).catch(error => { console.error(error.message); process.exitCode = 1; })`
+    `require(${JSON.stringify(gitModule)}).pushFiles(${JSON.stringify(branch)}, 'unused', 'org/repo', {forceFlag: ${JSON.stringify(forceFlag)}, tags: ${JSON.stringify(forceFlag === '--force')}}).catch(error => { console.error(error.message); process.exitCode = error.exitCode || 1; })`
   ], {cwd: client});
-const pushWithCleanupFailure = outcome =>
+const pushWithCleanupFailure = (outcome, forceFlag = '--force-with-lease') =>
   execa(process.execPath, [
     '-e',
     `const script = require(${JSON.stringify(path.resolve(__dirname, '../src/core/script.js'))});
@@ -27,9 +27,9 @@ const pushWithCleanupFailure = outcome =>
       if (args[0] === 'ls-remote') return {exitCode: 2, stdout: ''};
       return execa.execaSync(command, args, options);
     }};
-    require(${JSON.stringify(gitModule)}).pushFiles('release', 'token', 'org/repo', {forceFlag: '--force-with-lease'})
+    require(${JSON.stringify(gitModule)}).pushFiles('release', 'token', 'org/repo', {forceFlag: ${JSON.stringify(forceFlag)}})
       .then(() => console.log('RESULT:success'))
-      .catch(error => console.log('RESULT:' + JSON.stringify({message: error.message})));`
+      .catch(error => console.log('RESULT:' + JSON.stringify({message: error.message, exitCode: error.exitCode})));`
   ]);
 const pushWithFetchFailure = destination =>
   execa(process.execPath, [
@@ -217,6 +217,18 @@ test.serial('pushFiles retains sanitized Git diagnostics when fetching authorshi
   t.false(stdout.includes('secret'));
 });
 
+test.serial('pushFiles preserves exit code 12 when explicit force push fails', async t => {
+  const f = await fixture();
+  t.teardown(() => rm(f.directory, {recursive: true, force: true}));
+  const branch = 'release';
+  await git(f.client, 'checkout', '-b', branch);
+  await git(f.client, 'remote', 'set-url', 'gh', path.join(f.directory, 'missing.git'));
+
+  const result = await push(f.client, branch, '--force').catch(error => error);
+
+  t.is(result.exitCode, 12);
+});
+
 test('temporary remote cleanup failure does not fail a successful publication', async t => {
   const {stdout, stderr} = await pushWithCleanupFailure('success');
 
@@ -228,6 +240,14 @@ test('temporary remote cleanup failure preserves the publication error', async t
   const {stdout, stderr} = await pushWithCleanupFailure('failure');
 
   t.true(stdout.includes('"message":"publication failed"'));
+  t.true(stderr.includes('Could not remove temporary GitHub remote: cleanup failed'));
+});
+
+test('explicit force publication retains exit code 12 despite cleanup failure', async t => {
+  const {stdout, stderr} = await pushWithCleanupFailure('failure', '--force');
+
+  t.true(stdout.includes('"message":"publication failed"'));
+  t.true(stdout.includes('"exitCode":12'));
   t.true(stderr.includes('Could not remove temporary GitHub remote: cleanup failed'));
 });
 
