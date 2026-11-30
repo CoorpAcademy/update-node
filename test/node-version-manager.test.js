@@ -90,17 +90,18 @@ test('installs with nvm when use fails and preserves the installed node', async 
   t.is(await f.read('second'), 'selected');
 });
 
-test('lock sync and precommit commands use the updated node version', async t => {
+test('lock sync and precommit commands use the selected release with a short .nvmrc pin', async t => {
   const f = await fixture(t);
+  await writeFile(path.join(f.cwd, '.nvmrc'), 'v22.0\n');
   await f.nvm(`nvm() {
-    read version < .nvmrc
-    printf '%s' "$version" > "$TRACE"
+    printf '%s' "$*" > "$TRACE"
     export PATH="$SELECTED_BIN:$PATH"
   }`);
   await writeFile(path.join(f.cwd, 'bin', 'npm'), '#!/bin/sh\nnode > first', {mode: 0o755});
   const result = await f.bump({syncLock: true, preCommitBumpCommand: ['node > second']});
   t.is(result.exitCode, 0, `${result.stderr}`);
-  t.is(await f.read('trace'), 'v22.9.0');
+  t.is(await f.read('trace'), 'use 22.9.0');
+  t.is(await f.read('.nvmrc'), 'v22.9\n');
   t.is(await f.read('first'), 'selected');
   t.is(await f.read('second'), 'selected');
 });

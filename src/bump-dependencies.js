@@ -43,9 +43,12 @@ const prepareNodeUpgrade = async (latestNode, config, {multipleVersions = false}
     ...(preCommitBumpCommand || [])
   ]);
   const nodeVersion = _.trimCharsStart('v', latestNode.version);
+  // A short .nvmrc pin can resolve to a different patch than the selected release.
+  const activationVersion =
+    multipleVersions || !_.isEmpty(config.node.nvmrc) ? nodeVersion : undefined;
   const runNodeCommands = _.isEmpty(commands)
     ? null
-    : await getNodeVersionRunner(multipleVersions ? nodeVersion : undefined);
+    : await getNodeVersionRunner(activationVersion);
   // Let every write finish before a failed candidate restores the working tree.
   const updates = await Promise.allSettled([
     updateServerless(nodeVersion, config.node.serverless),
