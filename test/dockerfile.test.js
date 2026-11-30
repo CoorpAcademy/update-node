@@ -78,12 +78,35 @@ test('updates an array of Dockerfiles and logs each file’s target precision', 
   ]);
 });
 
+const multiStageDockerfile = (buildTag, testTag) => `FROM node:${buildTag} AS build
+WORKDIR /app
+COPY . .
+RUN npm run build
+
+FROM node:${testTag} AS test
+WORKDIR /app
+COPY --from=build /app .
+RUN npm test
+
+FROM nginx:1.27.4-alpine AS release
+COPY --from=build /app/dist /usr/share/nginx/html
+`;
+
+test('upgrades the Node stages of a multi-stage Dockerfile and leaves the release image intact', async t => {
+  const file = await fixture(t, 'Dockerfile', multiStageDockerfile('22-alpine', '22.2-alpine'));
+
+  const log = await update(file);
+
+  t.is(await readFile(file, 'utf8'), multiStageDockerfile('24-alpine', '24.3-alpine'));
+  t.is(stripAnsi(log), '- Write Dockerfile (24, 24.3)');
+});
+
 for (const {content, log} of [
   {
     content: 'FROM node:24-alpine\nFROM base AS release\n',
     log: '- Skipped Dockerfile (24)'
   },
-  {content: 'FROM alpine:3.22\n', log: '- Skipped Dockerfile'}
+  {content: 'FROM nginx:1.27.4-alpine\n', log: '- Skipped Dockerfile'}
 ]) {
   test(`skips writing an unchanged Dockerfile containing ${content.split('\n')[0]}`, async t => {
     const file = await fixture(t, 'Dockerfile', content);
