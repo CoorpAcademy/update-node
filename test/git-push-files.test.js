@@ -11,6 +11,26 @@ const push = (client, branch, forceFlag = '--force-with-lease') =>
     '-e',
     `require(${JSON.stringify(gitModule)}).pushFiles(${JSON.stringify(branch)}, 'unused', 'org/repo', {forceFlag: ${JSON.stringify(forceFlag)}, tags: ${JSON.stringify(forceFlag === '--force')}}).catch(error => { console.error(error.message); process.exitCode = 1; })`
   ], {cwd: client});
+const pushWithCleanupFailure = outcome =>
+  execa(process.execPath, [
+    '-e',
+    `const script = require(${JSON.stringify(path.resolve(__dirname, '../src/core/script.js'))});
+    script.executeScript = async commands => {
+      if (commands[0].includes('git remote remove gh')) throw new Error('cleanup failed');
+      if (commands[0].includes('git push gh') && ${JSON.stringify(outcome)} !== 'success') throw new Error('publication failed');
+    };
+    const execaPath = require.resolve('execa');
+    const execa = require(execaPath);
+    require.cache[execaPath].exports = {...execa, execaSync: (command, args, options) => {
+      if (args[0] === 'config' && args[1] === 'remote.gh.url') return {exitCode: 1, stdout: ''};
+      if (args[0] === 'remote' && args[1] === 'get-url') return {exitCode: 0, stdout: 'https://github.com/org/repo.git'};
+      if (args[0] === 'ls-remote') return {exitCode: 2, stdout: ''};
+      return execa.execaSync(command, args, options);
+    }};
+    require(${JSON.stringify(gitModule)}).pushFiles('release', 'token', 'org/repo', {forceFlag: '--force-with-lease'})
+      .then(() => console.log('RESULT:success'))
+      .catch(error => console.log('RESULT:' + JSON.stringify({message: error.message})));`
+  ]);
 const pushWithFetchFailure = destination =>
   execa(process.execPath, [
     '-e',
@@ -195,6 +215,20 @@ test.serial('pushFiles retains sanitized Git diagnostics when fetching authorshi
 
   t.true(stdout.includes('Could not inspect authorship of remote branch branch: fatal: https://<REDACTED>@example.invalid/repo.git denied'));
   t.false(stdout.includes('secret'));
+});
+
+test('temporary remote cleanup failure does not fail a successful publication', async t => {
+  const {stdout, stderr} = await pushWithCleanupFailure('success');
+
+  t.true(stdout.includes('RESULT:success'));
+  t.true(stderr.includes('Could not remove temporary GitHub remote: cleanup failed'));
+});
+
+test('temporary remote cleanup failure preserves the publication error', async t => {
+  const {stdout, stderr} = await pushWithCleanupFailure('failure');
+
+  t.true(stdout.includes('"message":"publication failed"'));
+  t.true(stderr.includes('Could not remove temporary GitHub remote: cleanup failed'));
 });
 
 test.serial('explicit force still pushes release branches and tags', async t => {

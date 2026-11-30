@@ -160,7 +160,15 @@ const pushFiles = (
         `git push gh ${branch}:refs/heads/${branch} ${lease}${tags ? ' && git push gh --tags' : ''}`
       ]);
     } finally {
-      if (remoteAdded) await executeScript(['git remote remove gh']);
+      if (remoteAdded) {
+        try {
+          await executeScript(['git remote remove gh']);
+        } catch (error) {
+          process.stderr.write(
+            `Could not remove temporary GitHub remote: ${gitDiagnostic(error)}\n`
+          );
+        }
+      }
     }
   })();
 
