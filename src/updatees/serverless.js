@@ -62,7 +62,9 @@ const updateServerless = async (nodeVersion, serverless) => {
   await readFile(serverless, 'utf8')
     .then(patchVersionInServerlessYaml(nodeVersion))
     .then(newTravisYaml => writeFile(serverless, newTravisYaml, 'utf8'));
-  process.stdout.write(`- Write ${c.bold.dim(path.basename(serverless))}\n`);
+  process.stdout.write(
+    `- Write ${c.bold.dim(path.basename(serverless))} ${c.dim(`(${nodeVersion})`)}\n`
+  );
 };
 
 module.exports = updateServerless;

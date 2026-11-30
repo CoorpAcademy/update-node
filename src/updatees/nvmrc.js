@@ -12,7 +12,7 @@ const updateNvmrc = async (node, nvmrc) => {
   if (!nvmrc || !node) return;
 
   await writeFile(nvmrc, `v${node}\n`, 'utf8');
-  process.stdout.write(`- Write ${c.bold.dim(path.basename(nvmrc))}\n`);
+  process.stdout.write(`- Write ${c.bold.dim(path.basename(nvmrc))} ${c.dim(`(${node})`)}\n`);
 };
 
 module.exports = updateNvmrc;

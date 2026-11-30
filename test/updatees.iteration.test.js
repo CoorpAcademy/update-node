@@ -1,21 +1,23 @@
 const {execFile} = require('child_process');
 const {promisify} = require('util');
 const test = require('ava').default;
+const stripAnsi = require('strip-ansi').default;
 
 const exec = promisify(execFile);
 const fixtures = [
-  {name: 'nvmrc', content: 'v22.12.0\n'},
-  {name: 'dockerfile', content: 'FROM node:22.12.0\n'},
-  {name: 'travis', content: 'node_js:\n  - 22.12.0\n'},
+  {name: 'nvmrc', file: '.nvmrc', content: 'v22.12.0\n'},
+  {name: 'dockerfile', file: 'Dockerfile', content: 'FROM node:22.12.0\n'},
+  {name: 'travis', file: '.travis.yml', content: 'node_js:\n  - 22.12.0\n'},
   {
     name: 'serverless',
+    file: 'serverless.yml',
     content: 'provider:\n  runtime: nodejs22.x\nfunctions:\n  api:\n    handler: index.handler\n'
   },
-  {name: 'package', content: JSON.stringify({engines: {node: '>=22.12.0'}})}
+  {name: 'package', file: 'package.json', content: JSON.stringify({engines: {node: '>=22.12.0'}})}
 ];
 
-for (const {name, content} of fixtures) {
-  test(`${name} finishes other file writes before reporting an array update failure`, async t => {
+for (const {name, file, content} of fixtures) {
+  test(`${name} logs versioned file writes and waits for them before reporting a failure`, async t => {
     const modulePath = require.resolve(`../src/updatees/${name}`);
     const {stdout} = await exec(process.execPath, [
       '-e',
@@ -28,12 +30,16 @@ for (const {name, content} of fixtures) {
         setTimeout(() => { events.push('write finished'); resolve(); }, 50);
       });
       const exported = require(${JSON.stringify(modulePath)});
-      const update = ${name === 'package' ? "exported.updatePackageEngines('24.10.3', '11.6.0', ['bad', 'good'])" : "exported('24.10.3', ['bad', 'good'])"};
+      const files = ['bad', ${JSON.stringify(file)}];
+      const update = ${name === 'package' ? "exported.updatePackageEngines('24.10.3', '11.6.0', files)" : "exported('24.10.3', files)"};
       update.then(() => { console.error('Expected a failure'); process.exitCode = 1; })
         .catch(() => { events.push('error reported'); console.log('EVENTS:' + JSON.stringify(events)); });
     `
-    ]);
-    const events = JSON.parse(stdout.split('EVENTS:')[1].trim());
+    ], {env: {...process.env, FORCE_COLOR: '1'}});
+    const [progress, result] = stdout.trimEnd().split('\n');
+    t.is(stripAnsi(progress), `- Write ${file} (24.10.3)`);
+    t.true(progress.endsWith('\u001b[2m(24.10.3)\u001b[22m'));
+    const events = JSON.parse(result.slice('EVENTS:'.length));
     t.deepEqual(events, ['write finished', 'error reported']);
   });
 }

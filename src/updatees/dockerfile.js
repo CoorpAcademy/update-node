@@ -17,7 +17,7 @@ const updateDockerfile = async (node, dockerfile) => {
   const newDockerFile = _.replace(/FROM node:\d+\.\d+\.\d+/, `FROM node:${node}`, dockerFile);
 
   await writeFile(dockerfile, newDockerFile, 'utf8');
-  process.stdout.write(`- Write ${c.dim.bold(path.basename(dockerfile))}\n`);
+  process.stdout.write(`- Write ${c.dim.bold(path.basename(dockerfile))} ${c.dim(`(${node})`)}\n`);
 };
 
 module.exports = updateDockerfile;

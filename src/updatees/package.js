@@ -49,7 +49,9 @@ const updatePackageEngines = async (node, npm, pkg, options = {}) => {
 
   if (_.isEqual(original, newPackage)) return;
 
-  process.stdout.write(`- Write ${c.bold.dim(chompCurrentFolder(pkg))}\n`);
+  const targetVersion = node || npm;
+  const versionSuffix = targetVersion ? ` ${c.dim(`(${targetVersion})`)}` : '';
+  process.stdout.write(`- Write ${c.bold.dim(chompCurrentFolder(pkg))}${versionSuffix}\n`);
   return writeFile(pkg, `${JSON.stringify(newPackage, null, 2)}\n`, 'utf8');
 };
 

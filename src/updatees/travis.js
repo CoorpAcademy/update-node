@@ -31,7 +31,9 @@ const updateTravis = async (nodeVersion, travis) => {
   await readFile(travis, 'utf8')
     .then(patchVersionInTravisYaml(nodeVersion))
     .then(newTravisYaml => writeFile(travis, newTravisYaml, 'utf8'));
-  process.stdout.write(`- Write ${c.bold.dim(path.basename(travis))}\n`);
+  process.stdout.write(
+    `- Write ${c.bold.dim(path.basename(travis))} ${c.dim(`(${nodeVersion})`)}\n`
+  );
 };
 
 module.exports = updateTravis;
