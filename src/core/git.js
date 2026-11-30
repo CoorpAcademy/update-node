@@ -1,6 +1,11 @@
 const {randomUUID} = require('crypto');
 const {execaSync: execSync} = require('execa');
-const {executeScript} = require('./script');
+const {executeScript, redactCredentials} = require('./script');
+
+const gitDiagnostic = error => {
+  const diagnostic = (error.stderr || error.shortMessage || error.message || '').toString().trim();
+  return redactCredentials(diagnostic || `exit code ${error.exitCode ?? 'unknown'}`);
+};
 
 const pushDestination = () => {
   const result = execSync('git', ['remote', 'get-url', '--push', '--all', 'gh'], {reject: false});
@@ -14,10 +19,11 @@ const remoteBranchTip = (branch, destination) => {
   const ref = `refs/heads/${branch}`;
   const result = execSync('git', ['ls-remote', '--exit-code', destination, ref], {reject: false});
   if (result.exitCode === 2 && !result.stdout) return '';
-  if (result.exitCode !== 0) throw new Error(`Could not read remote branch ${branch}`);
+  if (result.exitCode !== 0)
+    throw new Error(`Could not read remote branch ${branch}: ${gitDiagnostic(result)}`);
   const [oid, remoteRef] = result.stdout.trim().split(/\s+/);
   if (remoteRef !== ref || !/^(?:[a-f\d]{40}|[a-f\d]{64})$/i.test(oid || ''))
-    throw new Error(`Could not read remote branch ${branch}`);
+    throw new Error(`Could not read remote branch ${branch}: invalid ls-remote response`);
   return oid;
 };
 
@@ -27,8 +33,10 @@ const verifyDiscardedCommitAuthors = (branch, expectedOid, candidateRef, destina
   try {
     try {
       execSync('git', ['fetch', '--quiet', destination, `+refs/heads/${branch}:${tempRef}`]);
-    } catch {
-      throw new Error(`Could not inspect authorship of remote branch ${branch}`);
+    } catch (error) {
+      throw new Error(
+        `Could not inspect authorship of remote branch ${branch}: ${gitDiagnostic(error)}`
+      );
     }
     const fetchedOid = execSync('git', ['rev-parse', tempRef]).stdout.trim();
     if (fetchedOid !== expectedOid)

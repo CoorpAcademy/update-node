@@ -11,6 +11,26 @@ const push = (client, branch, forceFlag = '--force-with-lease') =>
     '-e',
     `require(${JSON.stringify(gitModule)}).pushFiles(${JSON.stringify(branch)}, 'unused', 'org/repo', {forceFlag: ${JSON.stringify(forceFlag)}, tags: ${JSON.stringify(forceFlag === '--force')}}).catch(error => { console.error(error.message); process.exitCode = 1; })`
   ], {cwd: client});
+const pushWithFetchFailure = destination =>
+  execa(process.execPath, [
+    '-e',
+    `const execaPath = require.resolve('execa');
+    const execa = require(execaPath);
+    require.cache[execaPath].exports = {...execa, execaSync: (command, args, options) => {
+      if (args[0] === 'config' && args[1] === 'remote.gh.url') return {exitCode: 0, stdout: 'configured'};
+      if (args[0] === 'remote' && args[1] === 'get-url') return {exitCode: 0, stdout: ${JSON.stringify(destination)}};
+      if (args[0] === 'ls-remote') return {exitCode: 0, stdout: 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\\trefs/heads/branch\\n'};
+      if (args[0] === 'fetch') {
+        const error = new Error('fetch failed');
+        error.stderr = 'fatal: https://user:secret@example.invalid/repo.git denied';
+        error.exitCode = 128;
+        throw error;
+      }
+      return execa.execaSync(command, args, options);
+    }};
+    require(${JSON.stringify(gitModule)}).pushFiles('branch', 'unused', 'org/repo', {forceFlag: '--force-with-lease'})
+      .catch(error => console.log('RESULT:' + error.message));`
+  ]);
 const remoteTip = async (remote, branch) =>
   (await execa('git', ['ls-remote', remote, `refs/heads/${branch}`])).stdout.split('\t')[0];
 
@@ -152,6 +172,29 @@ test.serial('pushFiles fails closed when the destination tip cannot be read', as
   await git(f.client, 'checkout', '-b', branch);
 
   await t.throwsAsync(() => push(f.client, branch), {message: /Could not read remote branch/});
+});
+
+test.serial('pushFiles retains sanitized Git diagnostics when destination lookup fails', async t => {
+  const f = await fixture();
+  t.teardown(() => rm(f.directory, {recursive: true, force: true}));
+  const branch = 'upgrade-node-v24.22';
+  await git(f.client, 'remote', 'set-url', 'gh', 'https://user:secret@example.invalid/repo.git');
+  await git(f.client, 'checkout', '-b', branch);
+
+  const result = await push(f.client, branch).catch(error => error);
+
+  t.regex(result.stderr, /Could not read remote branch .*fatal/s);
+  t.false(result.stderr.includes('secret'));
+});
+
+test.serial('pushFiles retains sanitized Git diagnostics when fetching authorship fails', async t => {
+  const f = await fixture();
+  t.teardown(() => rm(f.directory, {recursive: true, force: true}));
+
+  const {stdout} = await pushWithFetchFailure(f.remote);
+
+  t.true(stdout.includes('Could not inspect authorship of remote branch branch: fatal: https://<REDACTED>@example.invalid/repo.git denied'));
+  t.false(stdout.includes('secret'));
 });
 
 test.serial('explicit force still pushes release branches and tags', async t => {

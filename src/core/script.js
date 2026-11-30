@@ -61,4 +61,4 @@ const executeScript = commands =>
     throw error;
   });
 
-module.exports = {executeScript, wrappingStream, padAndWrapStream};
+module.exports = {executeScript, wrappingStream, padAndWrapStream, redactCredentials};
