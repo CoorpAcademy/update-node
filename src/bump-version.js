@@ -100,7 +100,7 @@ const main = async config => {
   if (!config.local)
     await pushFiles('master', config.token, config.repoSlug, {
       tags: true,
-      forceFlag: '--force'
+      forceFlag: config.argv?.force === false ? '' : '--force'
     });
   process.stdout.write(c.bold.green(`Successfully made a ${releaseType} release\n`));
   if (autoBumpConfig.publish || autoBumpConfig['publish-command']) {

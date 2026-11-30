@@ -26,3 +26,35 @@ jobs:
       - run: npm test
       - name: Upload coverage
         uses: codecov/codecov-action@v5
+
+  release:
+    if: github.repository == 'CoorpAcademy/update-node' && github.event_name == 'push' && github.ref == 'refs/heads/master'
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      pull-requests: write
+      id-token: write
+    concurrency:
+      group: update-node-npm-release
+      cancel-in-progress: false
+
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24.x
+          registry-url: https://registry.npmjs.org
+          package-manager-cache: false
+      - run: npm ci
+      - name: Configure release commit identity
+        run: |
+          git config user.email 'tech@coorpacademy.com'
+          git config user.name 'Coorpacademy Bot'
+      - name: Bump version and publish via npm Trusted Publishing
+        run: ./scripts/self-update.sh
+        env:
+          GH_TOKEN: ${{ github.token }}
