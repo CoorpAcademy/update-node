@@ -263,4 +263,12 @@ Here is a configuration inspired from this repository, with Node.js upgrades and
 
 You can also check the [validation schema](./src/core/config.js) or [test sample](./test/integration/.update-node.json)
 
+## Publishing `@coorpacademy/update-node`
+
+GitHub Actions runs the release job after the test matrix passes on `master`. The job uses the existing auto-bump rules, pushes the version commit and tag together, and publishes to npm through Trusted Publishing.
+
+Before merging the release workflow, an npm package maintainer must authorize GitHub Actions as a [trusted publisher](https://docs.npmjs.com/trusted-publishers/) for `@coorpacademy/update-node`. Use organization `CoorpAcademy`, repository `update-node`, and workflow filename `ci.yml`. Leave the environment name blank and allow direct publishing with `npm publish`. The first successful publish must occur within two days of setup.
+
+If npm publishing fails after the version commit is pushed, rerun the failed release job while that version commit is still at the tip of `master`. It resumes publishing the tagged version without bumping again.
+
 [minimatch]: https://www.npmjs.com/package/minimatch

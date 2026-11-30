@@ -200,7 +200,8 @@ const yargs = require('yargs')()
     array: true
   })
   .option('force', {
-    describe: 'Push with --force instead of --force-with-lease',
+    describe:
+      'Push upgrades with --force instead of --force-with-lease; --no-force makes release pushes fast-forward-only',
     boolean: true,
     alias: 'f'
   })

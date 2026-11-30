@@ -138,6 +138,12 @@ const pushFiles = (
           throw new Error('Could not configure the GitHub remote');
         }
       }
+      if (forceFlag === '') {
+        await executeScript([
+          `git push --atomic gh ${branch}:refs/heads/${branch}${tags ? ' --tags' : ''}`
+        ]);
+        return;
+      }
       if (forceFlag === '--force') {
         await executeScript([
           `git push gh ${branch}:refs/heads/${branch} --force${tags ? ' && git push gh --tags' : ''}`

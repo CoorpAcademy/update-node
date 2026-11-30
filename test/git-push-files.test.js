@@ -9,7 +9,7 @@ const git = (cwd, ...args) => execa('git', args, {cwd});
 const push = (client, branch, forceFlag = '--force-with-lease') =>
   execa(process.execPath, [
     '-e',
-    `require(${JSON.stringify(gitModule)}).pushFiles(${JSON.stringify(branch)}, 'unused', 'org/repo', {forceFlag: ${JSON.stringify(forceFlag)}, tags: ${JSON.stringify(forceFlag === '--force')}}).catch(error => { console.error(error.message); process.exitCode = 1; })`
+    `require(${JSON.stringify(gitModule)}).pushFiles(${JSON.stringify(branch)}, 'unused', 'org/repo', {forceFlag: ${JSON.stringify(forceFlag)}, tags: ${JSON.stringify(forceFlag !== '--force-with-lease')}}).catch(error => { console.error(error.message); process.exitCode = 1; })`
   ], {cwd: client});
 const remoteTip = async (remote, branch) =>
   (await execa('git', ['ls-remote', remote, `refs/heads/${branch}`])).stdout.split('\t')[0];
@@ -165,4 +165,36 @@ test.serial('explicit force still pushes release branches and tags', async t => 
 
   t.is(await remoteTip(f.remote, branch), (await git(f.client, 'rev-parse', 'HEAD')).stdout);
   t.is((await execa('git', ['--git-dir', f.remote, 'show-ref', '--tags', 'v1.0.0'])).stdout.split(' ')[1], 'refs/tags/v1.0.0');
+});
+
+test.serial('a fast-forward release atomically pushes its branch and tag', async t => {
+  const f = await fixture();
+  t.teardown(() => rm(f.directory, {recursive: true, force: true}));
+  await git(f.client, 'push', 'gh', 'master');
+  await git(f.client, 'commit', '--allow-empty', '-m', 'v1.0.0');
+  await git(f.client, 'tag', 'v1.0.0');
+
+  const {stdout} = await push(f.client, 'master', '');
+
+  t.true(stdout.includes('git push --atomic'));
+  const {stdout: head} = await git(f.client, 'rev-parse', 'HEAD');
+  const {stdout: tag} = await git(f.client, 'ls-remote', '--tags', 'gh', 'refs/tags/v1.0.0');
+  t.is(await remoteTip(f.remote, 'master'), head);
+  t.is(tag.split('\t')[0], head);
+});
+
+test.serial('a stale fast-forward release pushes neither its branch nor its tag', async t => {
+  const f = await fixture();
+  t.teardown(() => rm(f.directory, {recursive: true, force: true}));
+  await git(f.client, 'commit', '--allow-empty', '-m', 'New master commit by generator');
+  await git(f.client, 'push', 'gh', 'master');
+  const advanced = await remoteTip(f.remote, 'master');
+  await git(f.client, 'checkout', '-B', 'master', 'HEAD^');
+  await git(f.client, 'commit', '--allow-empty', '-m', 'Stale release');
+  await git(f.client, 'tag', 'v1.0.0');
+
+  await t.throwsAsync(() => push(f.client, 'master', ''));
+
+  t.is(await remoteTip(f.remote, 'master'), advanced);
+  t.is((await git(f.client, 'ls-remote', '--tags', 'gh', 'refs/tags/v1.0.0')).stdout, '');
 });

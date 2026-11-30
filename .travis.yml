@@ -7,7 +7,7 @@ install: npm ci
 stages:
   - lint
   - test
-  - name: auto-bump
+  - name: update-dependencies
     if: branch = master AND type = push
 
 jobs:
@@ -30,9 +30,13 @@ jobs:
       name: test-update-node26
       node_js: '26'
 
-    - stage: auto-bump
-      name: auto-bump
+    - stage: update-dependencies
+      name: update-dependencies
       before_script:
         - git config --global user.email "tech@coorpacademy.com"
         - git config --global user.name "Coorpacademy Bot"
-      script: ./scripts/self-update.sh
+      script: |
+        if [[ "$(git log -1 --format=%s)" == "v$(node -p 'require("./package.json").version')" ]]; then
+          git checkout -B master HEAD
+          node ./src/index.js bump-dependencies --token "$GH_TOKEN"
+        fi
