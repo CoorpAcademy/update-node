@@ -7,19 +7,30 @@ const _ = require('lodash/fp');
 const YAML = require('yaml');
 const pMap = require('p-map').default;
 
-const patchVersionInTravisYaml = nodeVersion => yamlString => {
-  const parser = new YAML.Parser();
-  const yamlCst = [...parser.parse(yamlString)];
-  const documentItems = _.get('[0].value.items', yamlCst);
-  if (!documentItems) throw new Error('Travis config file seems not be a valid yaml');
-  const nodejsItem = _.find(_.matches({key: {source: 'node_js'}}), documentItems);
-  if (!nodejsItem) return yamlString; // Do not attempt a patch if no node_js version
-  const versionItem = nodejsItem.value.items[0].value;
-  return (
-    yamlString.slice(0, Math.max(0, versionItem.offset)) +
-    nodeVersion +
-    yamlString.slice(versionItem.end[0].offset, yamlString.length)
-  );
+const patchVersionInTravisYaml = nodeVersions => yamlString => {
+  const versions = _.castArray(nodeVersions);
+  if (versions.length === 0) return yamlString;
+  const document = YAML.parseDocument(yamlString);
+  if (document.errors.length > 0 || !YAML.isMap(document.contents))
+    throw new Error('Travis config file seems not be a valid yaml');
+  const value = document.get('node_js', true);
+  if (!value) return yamlString;
+
+  const replaceValue = ([start, end], replacement) =>
+    yamlString.slice(0, start) + replacement + yamlString.slice(end);
+  if (YAML.isSeq(value) && !Array.isArray(nodeVersions) && value.items[0])
+    return replaceValue(value.items[0].range, versions[0]);
+
+  const [valueStart, valueEnd] = value.range;
+  if (YAML.isSeq(value) && !value.flow) {
+    const lineBreak = yamlString.includes('\r\n') ? '\r\n' : '\n';
+    const indent = ' '.repeat(valueStart - yamlString.lastIndexOf('\n', valueStart - 1) - 1);
+    const ending = yamlString[valueEnd - 1] === '\n' ? lineBreak : '';
+    return replaceValue(value.range, `- ${versions.join(`${lineBreak}${indent}- `)}${ending}`);
+  }
+  const rendered =
+    versions.length === 1 && !YAML.isSeq(value) ? versions[0] : `[${versions.join(', ')}]`;
+  return replaceValue(value.range, valueStart === valueEnd ? ` ${rendered}` : rendered);
 };
 
 const updateTravis = async (nodeVersion, travis) => {
@@ -28,11 +39,12 @@ const updateTravis = async (nodeVersion, travis) => {
 
   if (!travis || !nodeVersion) return;
 
-  await readFile(travis, 'utf8')
-    .then(patchVersionInTravisYaml(nodeVersion))
-    .then(newTravisYaml => writeFile(travis, newTravisYaml, 'utf8'));
+  const original = await readFile(travis, 'utf8');
+  const updated = patchVersionInTravisYaml(nodeVersion)(original);
+  if (updated === original) return;
+  await writeFile(travis, updated, 'utf8');
   process.stdout.write(
-    `- Write ${c.bold.dim(path.basename(travis))} ${c.dim(`(${nodeVersion})`)}\n`
+    `- Write ${c.bold.dim(path.basename(travis))} ${c.dim(`(${_.castArray(nodeVersion).join(', ')})`)}\n`
   );
 };
 

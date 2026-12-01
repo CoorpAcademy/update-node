@@ -21,7 +21,7 @@ const updateDockerfile = require('./updatees/dockerfile');
 const {commitFiles, currentUser} = require('./core/git');
 const {getNodeVersionRunner} = require('./core/node-version-manager');
 const {syncGithub, publishGithub} = require('./core/github');
-const {findLatest, findSupportedVersions} = require('./core/node');
+const {findLatest, findSupportedVersions, getSupportedNodeReleases} = require('./core/node');
 const {nodeUpgradeBase, onNodeBranch} = require('./core/node-branches');
 const {
   createNodeUpgradeTarget,
@@ -30,7 +30,31 @@ const {
 } = require('./core/node-pull-requests');
 const {makeError, formatEventualSuffix} = require('./core/utils');
 
-const prepareNodeUpgrade = async (latestNode, config, {multipleVersions = false} = {}) => {
+const updateTravisMatrix = async (nodeVersion, config, releases) => {
+  const pkg = await readPackage(config.package);
+  const range = pkg.engines?.node || nodeVersion;
+  const versions = releases
+    .map(release => semver.valid(release.version))
+    .filter(version => semver.satisfies(version, range))
+    .sort(semver.rcompare);
+  const matrix = _.uniqBy(semver.major, versions).reverse();
+  if (semver.satisfies(nodeVersion, range)) {
+    const nodeMajor = semver.major(nodeVersion);
+    return updateTravis(
+      [nodeVersion, ...matrix.filter(version => semver.major(version) !== nodeMajor)],
+      config.node.travis
+    );
+  }
+  if (matrix.length === 0)
+    throw makeError(`No supported Node release matches Travis engine range ${range}`);
+  return updateTravis(matrix, config.node.travis);
+};
+
+const prepareNodeUpgrade = async (
+  latestNode,
+  config,
+  {multipleVersions = false, travisReleases} = {}
+) => {
   process.stdout.write(c.bold.blue(`\n\n⬆️  About to bump node version:\n`));
   const exact = config.exact ?? config.node.exact ?? false;
   const loose = config.loose ?? config.node.loose ?? true;
@@ -52,7 +76,6 @@ const prepareNodeUpgrade = async (latestNode, config, {multipleVersions = false}
   // Let every write finish before a failed candidate restores the working tree.
   const updates = await Promise.allSettled([
     updateServerless(nodeVersion, config.node.serverless),
-    updateTravis(nodeVersion, config.node.travis),
     updatePackageEngines(nodeVersion, latestNode.npm, config.node.package, engineOptions),
     updateNvmrc(nodeVersion, config.node.nvmrc),
     updateDockerfile(nodeVersion, config.node.dockerfile),
@@ -60,6 +83,7 @@ const prepareNodeUpgrade = async (latestNode, config, {multipleVersions = false}
   ]);
   const failure = updates.find(result => result.status === 'rejected');
   if (failure) throw failure.reason;
+  if (travisReleases) await updateTravisMatrix(nodeVersion, config, travisReleases);
   if (runNodeCommands) await runNodeCommands(commands);
 
   const messageSuffix = formatEventualSuffix(config.argv.message);
@@ -75,7 +99,7 @@ const prepareNodeUpgrade = async (latestNode, config, {multipleVersions = false}
   };
 };
 
-const bumpNodeVersion = async (version, config, base) => {
+const bumpNodeVersion = async (version, config, base, travisReleases) => {
   const target = createNodeUpgradeTarget(
     version.version,
     config.argv.scope || '',
@@ -99,7 +123,10 @@ const bumpNodeVersion = async (version, config, base) => {
         process.stdout.write(`- Skipping ${branch}: a package requires a newer Node release.\n`);
         return null;
       }
-      const nodeUpgrade = await prepareNodeUpgrade(version, config, {multipleVersions: true});
+      const nodeUpgrade = await prepareNodeUpgrade(version, config, {
+        multipleVersions: true,
+        travisReleases
+      });
       return {
         ...nodeUpgrade,
         branch,
@@ -244,10 +271,13 @@ module.exports = async (
     _.getOr('^18', 'packageContent.engines.node', config);
   const nodeErrors = [];
   if (config.node) {
+    const getTravisReleases = () =>
+      _.isEmpty(config.node.travis) ? undefined : getSupportedNodeReleases();
     if (nodeVersionOverride) {
       const latestNode = await findLatest(RANGE);
       if (!latestNode) throw makeError(`No available Node release matches ${RANGE}`);
-      const bumpCommitConfig = await prepareNodeUpgrade(latestNode, config);
+      const travisReleases = await getTravisReleases();
+      const bumpCommitConfig = await prepareNodeUpgrade(latestNode, config, {travisReleases});
       const publication = await _commitAndMakePullRequest(bumpCommitConfig);
       if (publication.error) {
         nodeErrors.push({branch: publication.branch, error: publication.error});
@@ -255,14 +285,17 @@ module.exports = async (
       }
     } else {
       const range = config.node_range || `>=${semver.minVersion(RANGE)}`;
-      const versions = await findSupportedVersions(range);
+      const travisReleases = await getTravisReleases();
+      const versions = await findSupportedVersions(range, {releases: travisReleases});
       if (versions.length === 0) {
         process.stdout.write('- No supported even Node releases match this range.\n');
       } else {
         const base = nodeUpgradeBase(config.baseBranch);
-        const results = await pMap(versions, version => bumpNodeVersion(version, config, base), {
-          concurrency: 1
-        });
+        const results = await pMap(
+          versions,
+          version => bumpNodeVersion(version, config, base, travisReleases),
+          {concurrency: 1}
+        );
         nodeErrors.push(..._.compact(results));
       }
     }

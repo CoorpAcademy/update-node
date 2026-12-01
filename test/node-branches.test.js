@@ -155,9 +155,14 @@ const workflow = (f, options = {}) =>
   const versions = require(paths.versions);
   const selectSupportedVersions = versions.findSupportedVersions;
   const events = [];
-  versions.findSupportedVersions = async range => {
+  versions.getSupportedNodeReleases = async () => {
+    events.push(['travis-catalog']);
+    return (options.versions || []).map(version => ({version: 'v' + version, npm: '11.6.0'}));
+  };
+  versions.findSupportedVersions = async (range, {releases} = {}) => {
     events.push(['range', range]);
     if (options.realSelection) return selectSupportedVersions(range, {
+      releases,
       getVersions: async () => options.versions.map(version => ({version: 'v' + version, npm: '11.6.0'})),
       getSchedule: async () => ({
         v20: {start: '2023-04-18', end: '2026-04-30'},
@@ -209,7 +214,7 @@ const workflow = (f, options = {}) =>
     }};
   }
   const config = {
-    node: {package: options.packages || ['package.json'], nvmrc: ['.nvmrc'], preserveSameMajor: options.preserveSameMajor},
+    node: {package: options.packages || ['package.json'], nvmrc: ['.nvmrc'], travis: options.travis, preserveSameMajor: options.preserveSameMajor},
     package: 'package.json', packageContent: JSON.parse(fs.readFileSync('package.json')),
     local: !options.remote, baseBranch: 'master', packageManager: 'npm',
     node_range: options.range, exact: options.exact, loose: options.loose,
@@ -227,6 +232,43 @@ const workflow = (f, options = {}) =>
   );
 const events = result => JSON.parse(result.stdout.split('EVENTS:')[1].trim());
 const pkgAt = (f, ref, file = 'package.json') => JSON.parse(f.git('show', `${ref}:${file}`));
+
+const addTravisConfig = async f => {
+  const file = '.travis.yml';
+  await f.write(file, 'language: node_js\nnode_js:\n  - 22.12.0\n');
+  f.git('add', file);
+  f.git('commit', '-m', 'Configure Travis');
+  return [file];
+};
+
+const travisAt = (f, ref) => require('yaml').parse(f.git('show', `${ref}:.travis.yml`)).node_js;
+
+test.serial('each automatic upgrade generates a Travis matrix for the resulting engine range', async t => {
+  const f = await fixture(t, {node: '>=22.12.0'});
+  const versions = ['22.23.4', '24.10.3', '26.0.0'];
+  const result = await workflow(f, {travis: await addTravisConfig(f), versions, realSelection: true});
+  t.is(result.exitCode, 0, result.stderr);
+  t.deepEqual(travisAt(f, 'update-node-api-v22.23'), versions);
+  t.deepEqual(travisAt(f, 'update-node-api-v24.10'), versions.slice(1));
+  t.deepEqual(travisAt(f, 'update-node-api-v26.0'), versions.slice(2));
+  t.deepEqual(events(result).filter(([event]) => event === 'travis-catalog'), [['travis-catalog']]);
+});
+
+test.serial('the Travis matrix uses a compatible release when the selected patch is outside a preserved range', async t => {
+  const f = await fixture(t, {node: '>=22.12.0 <22.15.0'});
+  const versions = ['22.14.2', '22.23.4', '24.10.3', '26.0.0'];
+  const result = await workflow(f, {travis: await addTravisConfig(f), versions, realSelection: true});
+  t.is(result.exitCode, 0, result.stderr);
+  t.deepEqual(travisAt(f, 'update-node-api-v22.23'), ['22.14.2']);
+});
+
+test.serial('an explicit target keeps compatible higher Node majors in the Travis matrix', async t => {
+  const f = await fixture(t);
+  const versions = ['22.23.4', '24.10.3', '26.0.0'];
+  const result = await workflow(f, {travis: await addTravisConfig(f), versions, target: '24'});
+  t.is(result.exitCode, 0, result.stderr);
+  t.deepEqual(travisAt(f, 'master'), versions.slice(1));
+});
 
 test.serial(
   'full local workflow prepares independent alternatives with per-file minima and selected-runtime locks',

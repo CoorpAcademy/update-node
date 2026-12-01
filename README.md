@@ -148,7 +148,7 @@ Lockfile sync and pre-commit commands use `nvm` or, when nvm is unavailable, `n`
 - `preserveSameMajor` — keep existing Node and npm engine ranges on same-major upgrades. Defaults to `true` for automatic upgrades and `false` with `--target`.
 - `nvmrc` — update the Node version in `.nvmrc`, keeping its current precision.
 - `dockerfile` — update Node image tags in `Dockerfile`, keeping their current precision.
-- `travis` — update Node versions in `.travis.yml`.
+- `travis` — update the top-level `node_js` matrix in `.travis.yml` with one release per supported even Node major that satisfies the resulting `engines.node` range. The selected upgrade release comes first when it satisfies the range.
 - `package` — update Node.js and npm engines in `package.json`.
 - `serverless` — update Node runtimes in `serverless.yml`.
 - `lerna` — update engines across Lerna workspaces. Enable with `--lerna` or let setup detect Lerna.

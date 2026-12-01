@@ -50,32 +50,38 @@ const findLatest = async range => {
   return get(latestAvailableVersion, mapVersions);
 };
 
+const getSupportedNodeReleases = async ({
+  getVersions = getNodeVersions,
+  getSchedule = getNodeSchedule,
+  now = new Date()
+} = {}) => {
+  const [versions, schedule] = await Promise.all([getVersions(), getSchedule()]);
+  return versions.filter(release => {
+    if (!valid(release.version) || prerelease(release.version)) return false;
+    const nodeMajor = major(release.version);
+    const dates = schedule[`v${nodeMajor}`];
+    return (
+      nodeMajor % 2 === 0 &&
+      dates &&
+      new Date(dates.start) <= now &&
+      now < new Date(dates.end) &&
+      (!release.date || new Date(release.date) <= now)
+    );
+  });
+};
+
 const findSupportedVersions = async (
   range,
   {
-    getVersions = getNodeVersions,
-    getSchedule = getNodeSchedule,
+    releases,
     isAvailable = isAvailableOnDocker,
-    now = new Date(),
     onSkip = nodeMajor =>
-      process.stdout.write(`- No available Docker release for Node ${nodeMajor}; skipping.\n`)
+      process.stdout.write(`- No available Docker release for Node ${nodeMajor}; skipping.\n`),
+    ...releaseSources
   } = {}
 ) => {
-  const [versions, schedule] = await Promise.all([getVersions(), getSchedule()]);
-  const supported = versions
-    .filter(release => {
-      if (!valid(release.version) || prerelease(release.version)) return false;
-      const nodeMajor = major(release.version);
-      const dates = schedule[`v${nodeMajor}`];
-      return (
-        nodeMajor % 2 === 0 &&
-        dates &&
-        new Date(dates.start) <= now &&
-        now < new Date(dates.end) &&
-        (!release.date || new Date(release.date) <= now) &&
-        satisfies(release.version, range)
-      );
-    })
+  const supported = (releases || (await getSupportedNodeReleases(releaseSources)))
+    .filter(release => satisfies(release.version, range))
     .sort((left, right) => compare(right.version, left.version));
   const majors = [...new Set(supported.map(release => major(release.version)))].sort(
     (left, right) => left - right
@@ -97,4 +103,4 @@ const findSupportedVersions = async (
   );
 };
 
-module.exports = {findLatest, getNodeVersions, findSupportedVersions};
+module.exports = {findLatest, getNodeVersions, getSupportedNodeReleases, findSupportedVersions};

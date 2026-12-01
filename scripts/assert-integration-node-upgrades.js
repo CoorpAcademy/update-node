@@ -29,7 +29,13 @@ const main = async () => {
     assert.deepEqual(pkg.devDependencies, original.devDependencies);
     assert.deepEqual((await jsonAt(branch, 'package-lock.json')).packages[''].engines, engines);
     assert.equal(await git('show', `${branch}:.nvmrc`), `v${version}`);
-    assert.equal(YAML.parse(await git('show', `${branch}:.travis.yml`)).node_js[0], version);
+    const travisMatrix = YAML.parse(await git('show', `${branch}:.travis.yml`)).node_js;
+    const compatibleMajors = versions
+      .filter(candidate => semver.satisfies(candidate.version, engines.node))
+      .map(candidate => semver.major(candidate.version));
+    assert.equal(travisMatrix[0], version);
+    assert.deepEqual(travisMatrix.map(entry => semver.major(entry)), compatibleMajors);
+    assert.ok(travisMatrix.every(entry => semver.satisfies(entry, engines.node)));
   }
   const actual = await git('branch', '--list', '--format=%(refname:short)', 'upgrade-node-*');
   assert.deepEqual(actual.split('\n').sort(), branches.sort());
