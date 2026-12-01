@@ -1,5 +1,6 @@
 #!/bin/bash
 set -euo pipefail
+unset FORCE_COLOR
 
 tested_commit=$(git rev-parse HEAD)
 git fetch --tags origin master
