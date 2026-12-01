@@ -35,6 +35,6 @@ if [[ "$(git log -1 --format=%s)" == "v$version" ]]; then
 fi
 
 git checkout -B master "$tested_commit"
-# Use the checkout action's Git credentials for pushes and gh for API authentication.
+# Use the checkout action's Git credentials for pushes and GH_TOKEN for API authentication.
 git remote add gh "$(git remote get-url origin)"
 node ./src/index.js auto-bump --auto-token --no-force

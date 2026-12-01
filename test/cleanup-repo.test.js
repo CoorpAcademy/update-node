@@ -83,21 +83,32 @@ const fixture = async t => {
   return {cwd, preload};
 };
 
-for (const auth of ['--token', '--auto-token']) {
-  test(`repo override cleans PRs from a folder without a checkout using ${auth}`, async t => {
+const authCases = [
+  ['explicit token', ['--token', 'fake'], 'ignored', false],
+  ['gh fallback when GH_TOKEN is unset', ['--auto-token'], undefined, true],
+  ['gh fallback when GH_TOKEN is empty', ['--auto-token'], '', true],
+  ['GH_TOKEN in auto mode', ['--auto-token'], 'fake', false],
+  ['auto mode with both flags', ['--token', 'ignored', '--auto-token'], 'fake', false]
+];
+
+for (const [label, args, ghToken, usesGh] of authCases) {
+  test(`repo override cleans PRs from a folder without a checkout using ${label}`, async t => {
     const {cwd, preload} = await fixture(t);
     const before = await readdir(cwd);
+    const env = {...process.env};
+    delete env.GH_TOKEN;
+    if (ghToken !== undefined) env.GH_TOKEN = ghToken;
     const {stdout, stderr} = await exec(process.execPath, [
       '-r', preload, cli, 'cleanup-prs', '--repo', 'other/remote',
-      '--config', path.join(cwd, 'missing.json'), auth, ...(auth === '--token' ? ['fake'] : [])
-    ], {cwd});
+      '--config', path.join(cwd, 'missing.json'), ...args
+    ], {cwd, env});
     t.is(stderr, '');
     const events = JSON.parse(stdout.split('RESULT:')[1]);
     t.deepEqual(events.filter(event => event.close), [
       {close: 'https://api.github.com/repos/other/remote/pulls/1'},
       {close: 'https://api.github.com/repos/other/remote/pulls/2'}
     ]);
-    t.is(events.includes('auth'), auth === '--auto-token');
+    t.is(events.includes('auth'), usesGh);
     t.regex(stripAnsi(stdout), /Cleanup complete: 2 PRs closed, 0 kept, 0 failed/);
     t.deepEqual(await readdir(cwd), before);
   });

@@ -35,8 +35,8 @@ Options:
                                                                        [boolean]
   -t, --token                          GitHub token used for authentication
                                                                         [string]
-  -a, --autoToken, --at, --auto-token  Use the GitHub token from gh auth token
-                                                                       [boolean]
+  -a, --autoToken, --at, --auto-token  Use the GitHub token from GH_TOKEN or gh
+                                       auth token                      [boolean]
   -A, --auto                           Choose an upgrade or release from the
                                        current branch and commit       [boolean]
   -F, --folder                         Change to this folder before running the

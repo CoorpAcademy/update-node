@@ -142,7 +142,7 @@ const yargs = require('yargs')()
     alias: 't'
   })
   .option('autoToken', {
-    describe: 'Use the GitHub token from gh auth token',
+    describe: 'Use the GitHub token from GH_TOKEN or gh auth token',
     boolean: true,
     alias: ['a', 'at', 'auto-token']
   })

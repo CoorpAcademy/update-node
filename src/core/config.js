@@ -69,6 +69,8 @@ const readConfig = pathe => JSON.parse(fs.readFileSync(pathe));
 
 const resolveGithubToken = async argv => {
   if (!argv.autoToken) return argv.token;
+  const {GH_TOKEN: envToken} = process.env;
+  if (envToken) return envToken;
   try {
     const {stdout: ghToken} = await execa('gh', ['auth', 'token']);
     return ghToken;
