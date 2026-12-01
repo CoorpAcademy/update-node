@@ -67,6 +67,38 @@ const cliFixture = async t => {
   return {cwd, write, git};
 };
 
+const releaseSelectorFixture = async (t, script) => {
+  const f = await cliFixture(t);
+  await writeFile(path.join(f.cwd, 'select-release.sh'), `#!/bin/sh\n${script}\n`, {mode: 0o700});
+  await f.write('.update-node.json', JSON.stringify({
+    repoSlug: 'example/repo', baseBranch: 'master', node: false, dependencies: [],
+    'auto-bump': {'release-type-command': './select-release.sh'}
+  }));
+  await f.git('add', '.');
+  await f.git('commit', '-m', 'Set up custom release selection #major');
+  return f;
+};
+
+test.serial('auto-bump uses the custom release selector stdout', async t => {
+  const f = await releaseSelectorFixture(t, "printf '  patch  \\n'");
+  await exec(process.execPath, [cli, 'auto-bump', '--local'], {cwd: f.cwd});
+  t.is((await f.git('log', '-1', '--format=%s')).stdout.trim(), 'v1.0.1');
+});
+
+for (const {script, code, message} of [
+  {script: "printf '%s\\n' weekly", code: 2, message: /Invalid release type weekly/},
+  {script: 'exit 17', code: 5, message: /Exit code of selection command .* was 17/}
+]) {
+  test.serial(`auto-bump reports an invalid or failed selector with exit code ${code}`, async t => {
+    const f = await releaseSelectorFixture(t, script);
+    const head = await f.git('rev-parse', 'HEAD');
+    const error = await t.throwsAsync(exec(process.execPath, [cli, 'auto-bump', '--local'], {cwd: f.cwd}));
+    t.is(error.code, code);
+    t.regex(error.stderr, message);
+    t.is((await f.git('rev-parse', 'HEAD')).stdout, head.stdout);
+  });
+}
+
 for (const scenario of [
   {name: 'missing command', args: [], code: 4, message: /No command was selected/},
   {name: 'unknown command', args: ['unknown'], code: 4, message: /Command unknown does not exist/},

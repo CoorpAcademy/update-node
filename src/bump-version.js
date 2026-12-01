@@ -61,10 +61,13 @@ const getBuiltInSelection = async (config, messageOverride) => {
 
 const getCustomSelection = cmd => {
   try {
-    return execSync(cmd);
+    return execSync(cmd).stdout.trim();
   } catch (err) {
     throw makeError('Failed to get release type', {
-      details: `Exit code of selection command '${cmd}' was ${err.status}`,
+      details:
+        err.exitCode === undefined
+          ? err.shortMessage
+          : `Exit code of selection command '${cmd}' was ${err.exitCode}`,
       exitCode: 5
     });
   }
