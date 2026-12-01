@@ -135,7 +135,7 @@ Automatic upgrades prepare one PR per supported even Node major at or above the 
 
 Each candidate starts from the same base commit. A new major raises the Node engine minimum to the selected release and updates an existing npm engine to the bundled version. Automatic same-major upgrades keep engine ranges by default and refresh pins and lockfiles.
 
-Upgrade branches use the configured prefix, scope, major, and minor, such as `update-node-api-v24.10`. Further patch releases will reuse the same branch and PR.
+Automatic upgrade branches use the configured prefix, scope, major, and minor, such as `update-node-api-v24.10`. Further patch releases reuse the same branch and PR. An explicit `--target` uses the fixed `update-node` prefix and the full selected version, such as `update-node-v24.10.3`.
 The command tries every upgrade and exits with an error if any fail.
 
 Lockfile sync and pre-commit commands use `nvm` or, when nvm is unavailable, `n`. Automatic upgrades activate the selected release. Use `--no-sync-lock` and omit pre-commit commands to run without a version manager.
