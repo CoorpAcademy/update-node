@@ -111,7 +111,7 @@ test.serial('the folder option resolves validation config inside the selected di
   t.regex(stdout, /Given configuration is valid/);
 });
 
-test.serial('local cleanup does not create a version commit or change files', async t => {
+test.serial('cleanup-prs rejects local mode without changing the checkout', async t => {
   const f = await cliFixture(t);
   await f.write('.update-node.json', JSON.stringify({
     repoSlug: 'example/repo', baseBranch: 'master', node: false, dependencies: []
@@ -119,7 +119,9 @@ test.serial('local cleanup does not create a version commit or change files', as
   await f.git('add', '.');
   await f.git('commit', '-m', 'Cleanup fixture');
   const before = (await f.git('rev-parse', 'HEAD')).stdout;
-  await exec(process.execPath, [cli, 'cleanup-prs', '--local'], {cwd: f.cwd});
+  const error = await t.throwsAsync(exec(process.execPath, [cli, 'cleanup-prs', '--local'], {cwd: f.cwd}));
+  t.is(error.code, 2);
+  t.regex(error.stderr, /cleanup-prs does not support --local/);
   t.is((await f.git('rev-parse', 'HEAD')).stdout, before);
   t.is((await f.git('status', '--porcelain')).stdout, '');
   t.is(JSON.parse(await readFile(path.join(f.cwd, 'package.json'), 'utf8')).version, '1.0.0');

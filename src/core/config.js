@@ -186,6 +186,8 @@ const getConfig = async argv => {
 };
 
 const getCleanupConfig = async (argv, {request = got} = {}) => {
+  if (argv.local)
+    throw new Error('cleanup-prs does not support --local. Use --auto-token or --token.');
   if (argv.repo === undefined) return getConfig(argv);
   if (
     typeof argv.repo !== 'string' ||
@@ -193,7 +195,6 @@ const getCleanupConfig = async (argv, {request = got} = {}) => {
     ['.', '..'].includes(argv.repo.split('/')[1])
   )
     throw new Error('Repository must use owner/name format');
-  if (argv.local) return {repoSlug: argv.repo, local: true, token: null};
   const token = await resolveGithubToken(argv);
   if (!token) throw new Error('A GitHub token is required to resolve the repository');
   const {body: repo} = await request(`https://api.github.com/repos/${argv.repo}`, {

@@ -28,8 +28,7 @@ Commands:
 
 Options:
       --version                        Show version number             [boolean]
-  -l, --local                          Keep upgrade commits local and skip
-                                       GitHub PR cleanup               [boolean]
+  -l, --local                          Keep upgrades and releases local [boolean]
   -v, --verbose                        Include stack traces when a command fails
                                                                        [boolean]
   -t, --token                          GitHub token used for authentication
@@ -151,9 +150,9 @@ Branches use the configured prefix, scope, major and minor, such as `update-node
 
 During `auto-bump`, before creating the version commit, update-node checks the most recent merged PR at HEAD, including fast-forward summary commits. If it is a generated Node upgrade PR, it comments `Superseeded by #<merged-PR-number>` on matching Node upgrade PRs for lower majors or older minors within the same major, and closes them. Higher-version alternatives stay open. Cleanup requires matching generated metadata, repository, base, prefix and scope; PR authors do not need to match each other or the authenticated account. It runs only after a merge, not when a replacement PR is created. Existing identical comments are reused on retries. Local mode skips GitHub cleanup, and lookup or cleanup failures emit warnings without blocking the release.
 
-Run `update-node cleanup-prs --auto-token` (or `--token <token>`) to perform cleanup independently of autobump and HEAD across all major lines. A matching newer merged upgrade takes precedence as the replacement, even for the newest open PR in its line. Otherwise, the newest open PR within each major supersedes older open PRs in that same major: with `22.1`, `22.2` and `22.3` open, cleanup closes the first two and references the `22.3` PR. Open higher-major alternatives do not supersede lower-major PRs. No version bump or publication is performed. `--local` skips GitHub access.
+Run `update-node cleanup-prs --auto-token` (or `--token <token>`) to perform cleanup independently of autobump and HEAD across all major lines. A matching newer merged upgrade takes precedence as the replacement, even for the newest open PR in its line. Otherwise, the newest open PR within each major supersedes older open PRs in that same major: with `22.1`, `22.2` and `22.3` open, cleanup closes the first two and references the `22.3` PR. Open higher-major alternatives do not supersede lower-major PRs. No version bump or publication is performed.
 
-To clean up another repository from any folder, use `update-node cleanup-prs --repo owner/name --auto-token` (or `--token <token>`). With `--repo`, local configuration and package files are bypassed, and the target repository's default branch is resolved through GitHub. Repository, base, prefix and scope safeguards still apply, regardless of PR author. The command reports matching PR counts and the number closed, kept or failed, including when no eligible PRs are found. `--local` skips the lookup and cleanup.
+To clean up another repository from any folder, use `update-node cleanup-prs --repo owner/name --auto-token` (or `--token <token>`). With `--repo`, local configuration and package files are bypassed, and the target repository's default branch is resolved through GitHub. Repository, base, prefix and scope safeguards still apply, regardless of PR author. The command reports matching PR counts and the number closed, kept or failed, including when no eligible PRs are found.
 
 Cleanup also recognizes older PRs without metadata when their generated title, body and full-version branch agree, for example `Upgrade Node to v26.13.0`, `:rocket: Upgraded Node version to v26.13.0`, and `update-node-v26.13.0`. Patch versions are compared numerically. A modern PR replaces an older-format PR for the same version, including the default prefix transition from `update-node` to `upgrade-node`; custom prefixes and scopes remain separate. A modern PR for a lower patch version cannot replace a newer legacy PR.
 

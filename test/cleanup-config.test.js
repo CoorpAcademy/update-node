@@ -14,13 +14,6 @@ test('repo override ignores local config and uses the target repository default 
   t.is(requests[0].options.headers.Authorization, 'token fake');
 });
 
-test('a local repo override requires no package, config, token or network lookup', async t => {
-  const config = await getCleanupConfig({repo: 'other/repo', local: true}, {
-    request: () => t.fail('Local mode must not call GitHub')
-  });
-  t.deepEqual(config, {repoSlug: 'other/repo', local: true, token: null});
-});
-
 for (const repo of ['', 'https://github.com/org/repo', 'org/repo/extra', 'org repo', 'org/.', 'org/..']) {
   test(`invalid repo override ${JSON.stringify(repo)} is rejected before network access`, async t => {
     await t.throwsAsync(getCleanupConfig({repo, token: 'fake'}, {

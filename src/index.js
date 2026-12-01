@@ -127,7 +127,7 @@ const yargs = require('yargs')()
     handler: setCommand(SETUP)
   })
   .option('local', {
-    describe: 'Keep upgrade commits local and skip GitHub PR cleanup',
+    describe: 'Keep upgrades and releases local',
     boolean: true,
     alias: 'l'
   })

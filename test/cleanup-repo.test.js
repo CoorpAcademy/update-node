@@ -103,12 +103,14 @@ for (const auth of ['--token', '--auto-token']) {
   });
 }
 
-test('local repo override skips authentication and GitHub without a checkout', async t => {
+test('cleanup-prs rejects local mode with a repo override before authenticating', async t => {
   const {cwd, preload} = await fixture(t);
-  const {stdout} = await exec(process.execPath, [
+  const error = await t.throwsAsync(exec(process.execPath, [
     '-r', preload, cli, 'cleanup-prs', '--repo', 'other/remote', '--local', '--auto-token'
-  ], {cwd});
-  t.deepEqual(JSON.parse(stdout.split('RESULT:')[1]), []);
+  ], {cwd}));
+  t.is(error.code, 2);
+  t.regex(error.stderr, /cleanup-prs does not support --local/);
+  t.deepEqual(JSON.parse(error.stdout.split('RESULT:')[1]), []);
 });
 
 test('cleanup explains when no eligible PRs match instead of silently exiting', async t => {
