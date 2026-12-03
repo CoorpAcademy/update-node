@@ -44,6 +44,7 @@ jobs:
         with:
           ref: ${{ github.sha }}
           fetch-depth: 0
+          token: ${{ secrets.RELEASE_BOT_TOKEN }}
       - uses: actions/setup-node@v6
         with:
           node-version: 24.x
@@ -57,4 +58,4 @@ jobs:
       - name: Bump version and publish via npm Trusted Publishing
         run: ./scripts/self-update.sh
         env:
-          GH_TOKEN: ${{ github.token }}
+          GH_TOKEN: ${{ secrets.RELEASE_BOT_TOKEN }}
